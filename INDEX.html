@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Reservas New Hispania 12</title>
+    <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background: #0a0a0a;
+        }
+        #root {
+            min-height: 100vh;
+        }
+        .gold-glow {
+            box-shadow: 0 0 20px rgba(202, 138, 4, 0.3);
+        }
+        .silver-glow {
+            box-shadow: 0 0 20px rgba(156, 163, 175, 0.3);
+        }
+        .copper-glow {
+            box-shadow: 0 0 20px rgba(180, 120, 50, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <script type="text/babel">
+        const CORRECT_PASSWORD = "Newhispania12";
+        const LOGO_URL = "https://cdn.abacus.ai/images/fc9bda76-8f56-44de-bf61-cc598cb17ec2.png";
+
+        function App() {
+          const [isAuthenticated, setIsAuthenticated] = React.useState(() => {
+            return localStorage.getItem('isAuthenticated') === 'true';
+          });
+          const [password, setPassword] = React.useState('');
+          const [passwordError, setPasswordError] = React.useState('');
+
+          const [selectedDate, setSelectedDate] = React.useState(new Date().toISOString().split('T')[0]);
+          const [selectedRoom, setSelectedRoom] = React.useState('lima');
+          const [reservations, setReservations] = React.useState(() => {
+            const saved = localStorage.getItem('reservations');
+            return saved ? JSON.parse(saved) : {};
+          });
+          const [userName, setUserName] = React.useState(() => {
+            return localStorage.getItem('userName') || '';
+          });
+          const [showModal, setShowModal] = React.useState(false);
+          const [selectedSlot, setSelectedSlot] = React.useState(null);
+          const [view, setView] = React.useState('calendar');
+
+          React.useEffect(() => {
+            localStorage.setItem('reservations', JSON.stringify(reservations));
+          }, [reservations]);
+
+          React.useEffect(() => {
+            if (userName) {
+              localStorage.setItem('userName', userName);
+            }
+          }, [userName]);
+
+          const handleLogin = (e) => {
+            e.preventDefault();
+            if (password === CORRECT_PASSWORD) {
+              localStorage.setItem('isAuthenticated', 'true');
+              setIsAuthenticated(true);
+              setPasswordError('');
+            } else {
+              setPasswordError('Contraseña incorrecta');
+              setPassword('');
+            }
+          };
+
+          const handleLogout = () => {
+            localStorage.removeItem('isAuthenticated');
+            setIsAuthenticated(false);
+            setPassword('');
+          };
+
+          const rooms = {
+            lima: { 
+              name: 'Sala Lima', 
+              icon: '✨',
+              color: 'from-yellow-500 to-yellow-600',
+              borderColor: 'border-yellow-600',
+              lightColor: 'bg-yellow-900 bg-opacity-30',
+              textColor: 'text-yellow-500',
+              glowClass: 'gold-glow'
+            },
+            cristal: { 
+              name: 'Sala Cristal', 
+              icon: '💎',
+              color: 'from-gray-400 to-gray-500',
+              borderColor: 'border-gray-400',
+              lightColor: 'bg-gray-700 bg-opacity-30',
+              textColor: 'text-gray-400',
+              glowClass: 'silver-glow'
+            },
+            kitchen: { 
+              name: 'Sala Kitchen', 
+              icon: '☕',
+              color: 'from-yellow-600 to-yellow-700',
+              borderColor: 'border-yellow-700',
+              lightColor: 'bg-yellow-800 bg-opacity-30',
+              textColor: 'text-yellow-600',
+              glowClass: 'copper-glow'
+            }
+          };
+
+          const timeSlots = [];
+          for (let hour = 8; hour < 22; hour++) {
+            timeSlots.push(`${hour.toString().padStart(2, '0')}:00`);
+            timeSlots.push(`${hour.toString().padStart(2, '0')}:30`);
+          }
+
+          const getReservationKey = (room, date, time) => `${room}-${date}-${time}`;
+
+          const isSlotReserved = (room, date, time) => {
+            const key = getReservationKey(room, date, time);
+            return reservations[key];
+          };
+
+          const handleSlotClick = (time) => {
+            const key = getReservationKey(selectedRoom, selectedDate, time);
+            const reservation = reservations[key];
+
+            if (reservation) {
+              if (reservation.user === userName && userName.trim()) {
+                if (window.confirm(`¿Deseas cancelar tu reserva?`)) {
+                  const newReservations = { ...reservations };
+                  delete newReservations[key];
+                  setReservations(newReservations);
+                }
+              } else {
+                alert('Solo quien hizo la reserva puede cancelarla');
+              }
+            } else {
+              setSelectedSlot(time);
+              setShowModal(true);
+            }
+          };
+
+          const handleReservation = (duration) => {
+            if (!userName.trim()) {
+              alert('Por favor, introduce tu nombre');
+              return;
+            }
+
+            const newReservations = { ...reservations };
+            const slotIndex = timeSlots.indexOf(selectedSlot);
+            const slotsToReserve = duration;
+
+            for (let i = 0; i < slotsToReserve; i++) {
+              if (slotIndex + i < timeSlots.length) {
+                const time = timeSlots[slotIndex + i];
+                const key = getReservationKey(selectedRoom, selectedDate, time);
+                if (reservations[key]) {
+                  alert('Algunos de los slots seleccionados ya están reservados');
+                  return;
+                }
+              }
+            }
+
+            for (let i = 0; i < slotsToReserve; i++) {
+              if (slotIndex + i < timeSlots.length) {
+                const time = timeSlots[slotIndex + i];
+                const key = getReservationKey(selectedRoom, selectedDate, time);
+                newReservations[key] = { user: userName, duration, room: selectedRoom };
+              }
+            }
+
+            setReservations(newReservations);
+            setShowModal(false);
+            setSelectedSlot(null);
+          };
+
+          const getMyReservations = () => {
+            if (!userName.trim()) return [];
+
+            const myReservations = [];
+            Object.keys(reservations).forEach(key => {
+              if (reservations[key].user === userName) {
+                const [room, date, time] = key.split('-');
+                myReservations.push({ room, date, time, key });
+              }
+            });
+
+            return myReservations.sort((a, b) => {
+              if (a.date !== b.date) return a.date.localeCompare(b.date);
+              return a.time.localeCompare(b.time);
+            });
+          };
+
+          const cancelReservation = (key) => {
+            if (window.confirm('¿Estás seguro de cancelar esta reserva?')) {
+              const newReservations = { ...reservations };
+              delete newReservations[key];
+              setReservations(newReservations);
+            }
+          };
+
+          const formatDate = (dateString) => {
+            const date = new Date(dateString + 'T00:00:00');
+            return date.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+          };
+
+          if (!isAuthenticated) {
+            return (
+              <div className="min-h-screen bg-black flex items-center justify-center p-4">
+                <div className="max-w-md w-full">
+                  <div className="bg-gradient-to-b from-gray-900 to-black rounded-lg p-8 border-2 border-yellow-600 gold-glow">
+                    <div className="text-center mb-8">
+                      <img src={LOGO_URL} alt="Hispania 12" className="w-32 h-32 mx-auto mb-4 object-contain" />
+                      <h1 className="text-3xl font-bold text-yellow-500 mb-2">HISPANIA 12</h1>
+                      <p className="text-gray-300 text-sm">Sistema de Reserva de Salas</p>
+                    </div>
+
+                    <form onSubmit={handleLogin} className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-300 mb-2">
+                          Contraseña de acceso
+                        </label>
+                        <input
+                          type="password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Introduce la contraseña"
+                          className="w-full p-3 bg-gray-800 border-2 border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-yellow-600 focus:border-yellow-600 outline-none"
+                          autoFocus
+                        />
+                        {passwordError && (
+                          <p className="text-red-500 text-sm mt-2">{passwordError}</p>
+                        )}
+                      </div>
+
+                      <button
+                        type="submit"
+                        className="w-full bg-gradient-to-r from-yellow-500 to-yellow-600 text-black font-bold p-3 rounded-lg hover:from-yellow-600 hover:to-yellow-700 transition-all gold-glow"
+                      >
+                        Acceder
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="min-h-screen bg-black">
+              <div className="bg-gradient-to-r from-black via-gray-900 to-black text-white p-4 shadow-lg border-b-2 border-yellow-600">
+                <div className="max-w-6xl mx-auto">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <img src={LOGO_URL} alt="Hispania 12" className="w-12 h-12 object-contain" />
+                      <div>
+                        <h1 className="text-2xl font-bold text-yellow-500" style={{textShadow: '0 0 10px rgba(202,138,4,0.5)'}}>HISPANIA 12</h1>
+                        <p className="text-sm text-gray-300">Reservas de Salas</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      className="text-xs text-gray-400 hover:text-white transition-colors"
+                    >
+                      Cerrar sesión
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-gray-900 shadow-sm border-b border-gray-800">
+                <div className="max-w-6xl mx-auto flex">
+                  <button
+                    onClick={() => setView('calendar')}
+                    className={`flex-1 py-3 px-4 font-medium transition-all ${view === 'calendar' ? 'text-yellow-500 border-b-2 border-yellow-600 bg-gray-800' : 'text-gray-400 hover:bg-gray-800'}`}
+                  >
+                    📅 Calendario
+                  </button>
+                  <button
+                    onClick={() => setView('myReservations')}
+                    className={`flex-1 py-3 px-4 font-medium transition-all ${view === 'myReservations' ? 'text-yellow-500 border-b-2 border-yellow-600 bg-gray-800' : 'text-gray-400 hover:bg-gray-800'}`}
+                  >
+                    📋 Mis Reservas
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-w-6xl mx-auto p-4">
+                {view === 'calendar' ? (
+                  <>
+                    <div className="bg-gradient-to-b from-gray-900 to-gray-800 rounded-lg shadow-lg p-4 mb-4 border border-gray-700">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-2">
+                            📅 Fecha
+                          </label>
+                          <input
+                            type="date"
+                            value={selectedDate}
+                            onChange={(e) => setSelectedDate(e.target.value)}
+                            className="w-full p-3 bg-gray-800 border-2 border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-yellow-600 focus:border-yellow-600 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-300 mb-2">
+                            🚪 Sala
+                          </label>
+                          <div className="grid grid-cols-3 gap-2">
+                            {Object.keys(rooms).map(roomKey => (
+                              <button
+                                key={roomKey}
+                                onClick={() => setSelectedRoom(roomKey)}
+                                className={`p-3 rounded-lg font-medium transition-all border-2 ${
+                                  selectedRoom === roomKey
+                                    ? `bg-gradient-to-br ${rooms[roomKey].color} text-white shadow-lg ${rooms[roomKey].borderColor} ${rooms[roomKey].glowClass}`
+                                    : 'bg-gray-800 text-gray-400 hover:bg-gray-700 border-gray-700'
+                                }`}
+                              >
+                                <div className="text-lg">{rooms[roomKey].icon}</div>
+                                <div className="text-xs mt-1">{rooms[roomKey].name.replace('Sala ', '')}</div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className={`bg-gradient-to-b from-gray-900 to-gray-800 rounded-lg shadow-lg p-4 mb-4 border-2 ${rooms[selectedRoom].borderColor}`}>
+                      <h2 className="text-lg font-semibold text-white mb-2">
+                        {rooms[selectedRoom].icon} {rooms[selectedRoom].name}
+                      </h2>
+                      <p className="text-gray-300 text-sm">{formatDate(selectedDate)}</p>
+                    </div>
+
+                    <div className="bg-gradient-to-b from-gray-900 to-gray-800 rounded-lg shadow-lg p-4 border border-gray-700">
+                      <h3 className="text-md font-semibold text-gray-300 mb-4">
+                        Horarios Disponibles (30 min por slot)
+                      </h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                        {timeSlots.map((time) => {
+                          const reservation = isSlotReserved(selectedRoom, selectedDate, time);
+                          const isMyReservation = reservation && reservation.user === userName && userName.trim();
+
+                          return (
+                            <button
+                              key={time}
+                              onClick={() => handleSlotClick(time)}
+                              className={`p-3 rounded-lg text-sm font-medium transition-all border-2 ${
+                                reservation
+                                  ? isMyReservation
+                                    ? `${rooms[selectedRoom].lightColor} ${rooms[selectedRoom].textColor} ${rooms[selectedRoom].borderColor} cursor-pointer hover:opacity-80`
+                                    : 'bg-gray-800 text-gray-500 border-gray-700 cursor-not-allowed opacity-60'
+                                  : 'bg-gray-800 text-white border-gray-700 hover:bg-gray-700 hover:border-gray-600'
+                              }`}
+                              disabled={reservation && !isMyReservation}
+                            >
+                              <div className="font-semibold">{time}</div>
+                              {reservation && (
+                                <div className="text-xs mt-1 truncate">
+                                  {isMyReservation ? '(Tu reserva)' : reservation.user}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="bg-gradient-to-b from-gray-900 to-gray-800 rounded-lg shadow-lg p-4 mt-4 border border-gray-700">
+                      <h3 className="text-sm font-semibold text-gray-300 mb-2">Leyenda:</h3>
+                      <div className="flex flex-wrap gap-4 text-sm text-gray-400">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 bg-gray-800 border-2 border-gray-700 rounded"></div>
+                          <span>Disponible</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 bg-yellow-900 bg-opacity-30 border-2 border-yellow-600 rounded"></div>
+                          <span>✨ Sala Lima</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 bg-gray-700 bg-opacity-30 border-2 border-gray-400 rounded"></div>
+                          <span>💎 Sala Cristal</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 bg-yellow-800 bg-opacity-30 border-2 border-yellow-700 rounded"></div>
+                          <span>☕ Sala Kitchen</span>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="bg-gradient-to-b from-gray-900 to-gray-800 rounded-lg shadow-lg p-4 border border-gray-700">
+                    <h2 className="text-xl font-semibold text-white mb-4">Mis Reservas</h2>
+
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Tu nombre:
+                      </label>
+                      <input
+                        type="text"
+                        value={userName}
+                        onChange={(e) => setUserName(e.target.value)}
+                        placeholder="Introduce tu nombre"
+                        className="w-full p-3 bg-gray-800 border-2 border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-yellow-600 focus:border-yellow-600 outline-none"
+                      />
+                    </div>
+
+                    {userName.trim() && (
+                      <div className="space-y-3">
+                        {getMyReservations().length === 0 ? (
+                          <p className="text-gray-500 text-center py-8">No tienes reservas activas</p>
+                        ) : (
+                          getMyReservations().map((res) => (
+                            <div key={res.key} className="border-2 border-gray-700 rounded-lg p-4 flex justify-between items-center bg-gray-800 hover:bg-gray-750 transition-all">
+                              <div>
+                                <div className="font-semibold text-white">
+                                  {rooms[res.room].icon} {rooms[res.room].name}
+                                </div>
+                                <div className="text-sm text-gray-400">
+                                  {formatDate(res.date)}
+                                </div>
+                                <div className="text-sm text-gray-400">
+                                  🕐 {res.time}
+                                </div>
+                              </div>
+                              <button
+                                onClick={() => cancelReservation(res.key)}
+                                className="bg-gradient-to-r from-red-600 to-red-700 text-white px-4 py-2 rounded-lg hover:from-red-700 hover:to-red-800 transition-all shadow-md"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {showModal && (
+                <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center p-4 z-50">
+                  <div className="bg-gradient-to-b from-gray-900 to-black rounded-lg shadow-2xl max-w-md w-full p-6 border-2 border-yellow-600 gold-glow">
+                    <h3 className="text-xl font-bold text-yellow-500 mb-4">
+                      {rooms[selectedRoom].icon} Reservar {rooms[selectedRoom].name}
+                    </h3>
+                    <p className="text-gray-300 mb-4">
+                      {formatDate(selectedDate)} - {selectedSlot}
+                    </p>
+
+                    <div className="mb-4">
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Tu nombre:
+                      </label>
+                      <input
+                        type="text"
+                        value={userName}
+                        onChange={(e) => setUserName(e.target.value)}
+                        placeholder="Introduce tu nombre"
+                        className="w-full p-3 bg-gray-800 border-2 border-gray-700 rounded-lg text-white focus:ring-2 focus:ring-yellow-600 focus:border-yellow-600 outline-none"
+                      />
+                    </div>
+
+                    <div className="mb-6">
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Duración:
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          onClick={() => handleReservation(1)}
+                          className="bg-gradient-to-r from-gray-700 to-gray-800 text-white p-3 rounded-lg hover:from-gray-600 hover:to-gray-700 transition-all shadow-md font-medium"
+                        >
+                          30 min
+                        </button>
+                        <button
+                          onClick={() => handleReservation(2)}
+                          className="bg-gradient-to-r from-gray-700 to-gray-800 text-white p-3 rounded-lg hover:from-gray-600 hover:to-gray-700 transition-all shadow-md font-medium"
+                        >
+                          1 hora
+                        </button>
+                        <button
+                          onClick={() => handleReservation(4)}
+                          className="bg-gradient-to-r from-gray-700 to-gray-800 text-white p-3 rounded-lg hover:from-gray-600 hover:to-gray-700 transition-all shadow-md font-medium"
+                        >
+                          2 horas
+                        </button>
+                      </div>
+                      <button
+                        onClick={() => handleReservation(6)}
+                        className="w-full mt-2 bg-gradient-to-r from-yellow-500 to-yellow-600 text-black p-3 rounded-lg hover:from-yellow-600 hover:to-yellow-700 transition-all shadow-md font-medium gold-glow"
+                      >
+                        3 horas
+                      </button>
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setShowModal(false);
+                        setSelectedSlot(null);
+                      }}
+                      className="w-full bg-gray-700 text-white p-3 rounded-lg hover:bg-gray-600 transition-colors font-medium border-2 border-gray-600"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        ReactDOM.render(React.createElement(App), document.getElementById('root'));
+    </script>
+</body>
+</html>
